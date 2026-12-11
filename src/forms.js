@@ -17,6 +17,8 @@
 //
 // Text target: [data-button-instance-text], else [data-button-056-text], else the trigger itself.
 
+import { trackEvent } from './analytics.js';
+
 function injectFormTriggerCSS() {
   if (document.getElementById('form-trigger-css')) return;
   const style = document.createElement('style');
@@ -295,6 +297,10 @@ async function submitToLoops(form, endpoint) {
       safeStorage.set(LOOPS_RATE_KEY, String(Date.now()));
       form.reset();
       setFormState(form, 'done');
+      trackEvent('newsletter_subscribed', {
+        pathname: window.location.pathname,
+        form_name: form.getAttribute('data-name') || form.getAttribute('name') || 'newsletter',
+      });
       return;
     }
 
@@ -411,6 +417,49 @@ function renderTurnstile(scope) {
       });
     })
     .catch(() => {});
+}
+
+let webflowFormTrackingBound = false;
+
+export function initWebflowFormTracking() {
+  if (webflowFormTrackingBound) return;
+  webflowFormTrackingBound = true;
+
+  // Bubble-phase listener: Loops forms stopPropagation in capture phase, so only native Webflow
+  // forms reach here. Wait for Webflow to reveal .w-form-done before emitting so failed submits
+  // (validation, Turnstile, network) never fire false conversions.
+  document.addEventListener('submit', (e) => {
+    const form = e.target && e.target.closest && e.target.closest('.w-form form');
+    if (!form || form.closest('[data-loops-form]')) return;
+
+    const wrapper = form.closest('.w-form');
+    const done = wrapper && wrapper.querySelector('.w-form-done');
+    const fail = wrapper && wrapper.querySelector('.w-form-fail');
+    const formName =
+      form.getAttribute('data-name') || form.getAttribute('name') || form.id || 'contact';
+
+    if (!done) return;
+
+    const isVisible = (el) =>
+      el && el.style.display !== 'none' && getComputedStyle(el).display !== 'none';
+    if (isVisible(done)) return;
+
+    const observer = new MutationObserver(() => {
+      if (isVisible(done)) {
+        observer.disconnect();
+        trackEvent('contact_form_submitted', {
+          pathname: window.location.pathname,
+          form_name: formName,
+        });
+      } else if (fail && isVisible(fail)) {
+        observer.disconnect();
+      }
+    });
+
+    observer.observe(done, { attributes: true, attributeFilter: ['style', 'class'] });
+    if (fail) observer.observe(fail, { attributes: true, attributeFilter: ['style', 'class'] });
+    setTimeout(() => observer.disconnect(), 30000);
+  });
 }
 
 export function reinitWebflowForms(scope = document) {

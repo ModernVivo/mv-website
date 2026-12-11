@@ -24,6 +24,8 @@
 // All the listeners are delegated on document: the dock clone and any CMS re-render are covered
 // without a rebind, exactly like initSearchSuggestions.
 
+import { appendAttributionParams } from './attribution.js';
+
 const FIELD_SEL = 'input:not([type="submit"]):not([type="hidden"]), textarea';
 const PANEL_SEL = '[data-search-suggest-panel]';
 
@@ -85,6 +87,8 @@ export function searchHandoffURL(wrapper, params) {
     console.warn('[search] data-search-handoff is not a valid URL:', base);
     return null;
   }
+
+  appendAttributionParams(url);
 
   const hash = new URLSearchParams();
   Object.keys(params).forEach((key) => hash.set(key, params[key]));

@@ -18,6 +18,8 @@
 //   data-calendly-height     px, default 700
 //   data-calendly-min-width  px, default 320 (Calendly's own floor)
 
+import { trackCalendlyOpened } from './analytics.js';
+
 const WIDGET_SRC = 'https://assets.calendly.com/assets/external/widget.js';
 
 let scriptPromise = null;
@@ -64,6 +66,7 @@ export function initCalendly(scope = document) {
         mount.style.minWidth = minWidth + 'px';
 
         window.Calendly.initInlineWidget({ url, parentElement: mount });
+        trackCalendlyOpened();
       });
     })
     .catch(() => {
