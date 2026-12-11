@@ -5,7 +5,10 @@
 // Ambient globals loaded via CDN in Webflow: barba, Lenis, gsap, CustomEase, SplitText.
 // three is bundled into dist by esbuild (imported by ./shapefield.js).
 
+import { initAnalytics, trackPageleave } from './analytics.js';
+import { initAnchorLinks, initHeadingAnchors } from './anchors.js';
 import {
+  cleanupSearchDock,
   initBackToTop,
   initButton056,
   initCardBorderHover,
@@ -19,26 +22,27 @@ import {
   initIndustryReveal,
   initNavMenu,
   initNavReveal,
-  cleanupSearchDock,
   initSearchAction,
   initSearchDock,
   initSearchSuggestions,
   initStackingCardsParallax,
   initStickyStepsFlip,
 } from './animations.js';
-import { initAnchorLinks, initHeadingAnchors } from './anchors.js';
-import { cleanupMarketplaceSearch, initMarketplaceSearch } from './marketplace-search.js';
+import { initAttribution, tagAppLinks } from './attribution.js';
 import { initCalendly } from './calendly.js';
+import { initConsent } from './consent.js';
+import { initDodge } from './dodge.js';
 import { initFilterShortcuts, initResourcesFilter } from './filters.js';
 import {
   initFormTriggers,
   initFormValidation,
   initLoopsForms,
   initNiceSelect,
+  initWebflowFormTracking,
   reinitWebflowForms,
 } from './forms.js';
-import { initDodge } from './dodge.js';
 import { initHero } from './hero.js';
+import { cleanupMarketplaceSearch, initMarketplaceSearch } from './marketplace-search.js';
 
 gsap.registerPlugin(CustomEase, ScrollTrigger, SplitText);
 
@@ -111,6 +115,10 @@ function initOnceFunctions() {
   if (has('[data-form-validate]')) run('initFormValidation', () => initFormValidation(nextPage));
   if (has('[data-form-validate] select')) run('initNiceSelect', () => initNiceSelect(nextPage));
   if (has('[data-button-instance="form-trigger"]')) run('initFormTriggers', () => initFormTriggers(nextPage));
+  run('initConsent', initConsent);
+  run('initAnalytics', initAnalytics);
+  run('initAttribution', initAttribution);
+  run('initWebflowFormTracking', initWebflowFormTracking);
   run('initLoopsForms', () => initLoopsForms(document)); // listener binds once; re-stamps idle per page
   if (has('[data-anchors]')) run('initHeadingAnchors', () => initHeadingAnchors(nextPage));
   run('initAnchorLinks', initAnchorLinks); // delegated on document — nav/footer links too, binds once
@@ -166,6 +174,7 @@ function initAfterEnterFunctions(next) {
   if (has('[data-form-validate]')) run('initFormValidation', () => initFormValidation(nextPage));
   if (has('[data-form-validate] select')) run('initNiceSelect', () => initNiceSelect(nextPage));
   if (has('[data-button-instance="form-trigger"]')) run('initFormTriggers', () => initFormTriggers(nextPage));
+  run('tagAppLinks', () => tagAppLinks(document)); // re-tag persistent nav/footer + new page links
   run('initLoopsForms', () => initLoopsForms(document)); // listener binds once; re-stamps idle per page
   if (has('[data-anchors]')) run('initHeadingAnchors', () => initHeadingAnchors(nextPage));
   run('initAnchorLinks', initAnchorLinks); // delegated on document — nav/footer links too, binds once
@@ -293,6 +302,8 @@ function setTransitionBackdrop(on) {
 
 // Runs at the very start of a navigation (nav only — never on first-load `once`, which has no leave).
 barba.hooks.beforeLeave((data) => {
+  run('trackPageleave', trackPageleave);
+
   // Navy backdrop shows through as page A fades out AND in the gap before page B fades in (the
   // transition is sequential, not a crossfade — see sync:false). Cleared again in afterEnter.
   setTransitionBackdrop(true);
