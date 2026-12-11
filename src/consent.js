@@ -1,17 +1,43 @@
 // -----------------------------------------
 // COOKIE CONSENT BANNER — MV-1012
 // -----------------------------------------
-// Shown to all visitors without a stored choice. Mounted directly on document.body (outside
-// [data-barba="container"]) so Barba transitions never wipe or duplicate it.
-// Re-openable anytime via window.mvOpenCookiePreferences() or any [data-cookie-preferences] element.
+// US visitors (via Cloudflare same-origin /cdn-cgi/trace, unless Global Privacy Control is set)
+// auto-consent; all non-US or unrecognized visitors start cookieless and see the banner.
+// Mounted directly on document.body (outside [data-barba="container"]) so Barba transitions
+// never wipe or duplicate it. Re-openable anytime via window.mvOpenCookiePreferences() or
+// any [data-cookie-preferences] element.
 
 import { isProdHost } from './analytics.js';
 
 const CONSENT_KEY = 'mv_cookie_consent';
 const BANNER_ID = 'mv-cookie-banner';
 const STYLE_ID = 'mv-cookie-banner-css';
+const GEO_TIMEOUT_MS = 2000;
 
 let consentInitialized = false;
+
+export function parseTraceCountry(text) {
+  const match = /^loc=([A-Z]{2})\r?$/m.exec(text || '');
+  return match ? match[1] : null;
+}
+
+async function detectCountry() {
+  if (typeof fetch !== 'function') return null;
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), GEO_TIMEOUT_MS) : null;
+  try {
+    const res = await fetch('/cdn-cgi/trace', {
+      cache: 'no-store',
+      signal: controller ? controller.signal : undefined,
+    });
+    if (!res.ok) return null;
+    return parseTraceCountry(await res.text());
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 function readStorage(key) {
   try {
@@ -225,7 +251,17 @@ export function initConsent() {
     applyConsent('granted');
   } else if (stored === 'denied') {
     applyConsent('denied');
+  } else if (navigator.globalPrivacyControl === true) {
+    applyConsent('denied');
   } else {
-    openCookiePreferences();
+    detectCountry().then((country) => {
+      // Ignore if the visitor already made an explicit choice while geo lookup was in flight
+      if (getConsent() !== null) return;
+      if (country === 'US') {
+        applyConsent('granted');
+      } else {
+        openCookiePreferences();
+      }
+    });
   }
 }
