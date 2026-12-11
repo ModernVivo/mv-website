@@ -15,6 +15,7 @@ const STYLE_ID = 'mv-cookie-banner-css';
 const GEO_TIMEOUT_MS = 2000;
 
 let consentInitialized = false;
+let initialPageviewCaptured = false;
 
 export function parseTraceCountry(text) {
   const match = /^loc=([A-Z]{2})\r?$/m.exec(text || '');
@@ -68,6 +69,16 @@ function applyConsent(state) {
       if (granted) {
         if (typeof window.posthog.opt_in_capturing === 'function') {
           window.posthog.opt_in_capturing();
+        }
+        // posthog.init() booted with opt_out_capturing_by_default: true for first-time visitors,
+        // so PostHog skipped the initial automatic $pageview; emit it once on first opt-in.
+        if (
+          !initialPageviewCaptured &&
+          window.__mvInitialConsent !== 'granted' &&
+          typeof window.posthog.capture === 'function'
+        ) {
+          initialPageviewCaptured = true;
+          window.posthog.capture('$pageview');
         }
         if (typeof window.posthog.startSessionRecording === 'function') {
           window.posthog.startSessionRecording();
